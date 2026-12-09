@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F8F7FD" />
+  <meta name="color-scheme" content="light" />
+  <title>SyncCast · 原生分辨率与帧率同步投屏</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23767DF0'/%3E%3Cstop offset='0.58' stop-color='%23A98CF8'/%3E%3Cstop offset='1' stop-color='%23D59AF4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M8.6 12.2 9.8 7.8l3.9 2.6h4.6l3.9-2.6 1.2 4.4a3 3 0 0 1 1 2.2v5.4a3.2 3.2 0 0 1-3.2 3.2H10.8a3.2 3.2 0 0 1-3.2-3.2v-5.4a3 3 0 0 1 1-2.2z' fill='none' stroke='white' stroke-width='1.9' stroke-linejoin='round'/%3E%3Cpath d='M14.4 14.5v4.2l3.7-2.1z' fill='white'/%3E%3Cpath d='M24.2 6.8l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z' fill='%23FFE4A0'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <!-- 极简线条：小猫耳轮廓 + 放映框 + 四芒星点睛 -->
+          <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.4 11 7.6 6.2l4.1 2.7h4.6l4.1-2.7 1.2 4.8a2.8 2.8 0 0 1 .9 2.1v5.2a3.2 3.2 0 0 1-3.2 3.2H8.7a3.2 3.2 0 0 1-3.2-3.2v-5.2a2.8 2.8 0 0 1 .9-2.1z" />
+            <path d="M12.4 13v4.4l3.9-2.2z" fill="currentColor" stroke="none" />
+            <path d="M10.5 24.4h7" />
+            <path d="M23.6 4.4l.55 1.35 1.35.55-1.35.55-.55 1.35-.55-1.35-1.35-.55 1.35-.55z" fill="#FFE5A0" stroke="none" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">SyncCast</div>
+          <div class="brand-sub">原生分辨率 &amp; 原生帧率同步投屏</div>
+        </div>
+      </div>
+
+      <div class="topbar-center" id="modeTabs">
+        <button class="tab-btn active" data-mode="host" id="tabHost">
+          <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" /><path d="M2 12a9 9 0 0 1 8 8" /><path d="M2 16a5 5 0 0 1 4 4" /><path d="M2 20h.01" /></svg>
+          <span>发起投屏</span>
+        </button>
+        <button class="tab-btn" data-mode="viewer" id="tabViewer">
+          <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+          <span>加入观看</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <span class="conn-pill" id="wsStatusPill">
+          <span class="dot"></span>
+          <span id="wsStatusText">连接信令中...</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Official Permanent Web App Banner (shown on localhost / downloaded copies) -->
+    <div class="alert-banner official-web-banner hidden" id="officialWebBanner">
+      <svg class="alert-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></svg>
+      <div class="alert-body official-banner-body">
+        <div class="official-banner-text">
+          <strong>跨网流畅观看提示：</strong>推荐直接通过永久在线网址 <a id="officialWebBannerLink" href="https://huihuimao12-cpu.github.io/Sync-Cast/" target="_blank" rel="noopener noreferrer">https://huihuimao12-cpu.github.io/Sync-Cast/</a> 使用（<strong>免穿透、永不 429 / 不断线</strong>）。本机版也已默认内置该网址生成邀请链接，可随时在下方改成你自己的部署地址。
+        </div>
+        <div class="official-banner-actions">
+          <a class="btn btn-primary btn-sm" id="officialWebBannerCta" href="https://huihuimao12-cpu.github.io/Sync-Cast/" target="_blank" rel="noopener noreferrer">打开永久在线版</a>
+          <button class="btn btn-ghost btn-sm" id="dismissOfficialBannerBtn" type="button">知道了</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Secure Context Warning -->
+    <div class="alert-banner hidden" id="secureContextBanner">
+      <svg class="alert-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
+      <div class="alert-body">
+        <strong>提示：</strong>当前页面不是 <code>localhost</code> 或 <code>HTTPS</code> 安全上下文，浏览器将禁止采集本地屏幕。
+        如需作为<strong>发起者</strong>，请在本机打开 <a id="localhostRedirectLink" href="http://localhost:3980">http://localhost:3980</a>；如作为<strong>观众</strong>，可直接在此加入房间观看。
+      </div>
+    </div>
+
+    <!-- HOST VIEW -->
+    <main class="view-container" id="hostView">
+      <!-- Pre-start Setup -->
+      <section class="setup-grid" id="hostSetupSection">
+        <div class="card hero-card">
+          <div class="card-header">
+            <h2 class="step-title"><span class="step-num">1</span>本机显示器基准检测</h2>
+            <button class="btn btn-ghost btn-sm i-refresh" id="refreshDisplaysBtn">刷新显示器</button>
+          </div>
+          <p class="muted">
+            已绕过 Windows DPI 逻辑缩放限制，直接读取显示器物理像素与硬件刷新率。选择下方显示器将作为<strong>推荐采集目标约束</strong>；点击开始后，<strong>请在浏览器弹出的系统屏幕选择器中选择对应的显示器</strong>，系统将以实际采集轨道的分辨率与帧率作为同步基准。
+          </p>
+          <div class="display-list" id="displayList">
+            <div class="loading-box">正在检测本机显示器...</div>
+          </div>
+
+          <div class="divider"></div>
+
+          <h2 class="step-title"><span class="step-num">2</span>投屏画质与房间设置</h2>
+          <div class="form-grid">
+            <label class="field">
+              <span>发起者昵称</span>
+              <input type="text" id="hostNameInput" placeholder="例如：我的电脑" maxlength="24" />
+            </label>
+
+            <label class="field">
+              <span>同步策略</span>
+              <select id="syncPolicySelect">
+                <option value="maintain-resolution" selected>原生锁分辨率高码率 (推荐)</option>
+                <option value="balanced">平衡锁帧策略 (balanced)</option>
+                <option value="maintain-framerate">优先维持帧率 (maintain-framerate)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>视频编码偏好</span>
+              <select id="codecSelect">
+                <option value="AUTO" selected>自动优选 (硬件加速)</option>
+                <option value="H264">H.264 (高兼容性/硬件编码)</option>
+                <option value="AV1">AV1 (高压缩高画质)</option>
+                <option value="VP9">VP9 (桌面文本清晰)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>房间密码 (可选)</span>
+              <input type="password" id="roomPasswordInput" placeholder="留空表示免密加入" maxlength="32" />
+            </label>
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-head">
+              <span>最大码率上限 <em class="slider-hint">高帧率原画建议 ≥ 50 Mbps</em></span>
+              <strong id="bitrateValueLabel">60 Mbps</strong>
+            </div>
+            <input type="range" id="bitrateSlider" min="10" max="120" step="5" value="60" />
+            <div class="slider-scale" aria-hidden="true"><span>10 Mbps</span><span>120 Mbps</span></div>
+          </div>
+
+          <div class="toggle-row">
+            <label class="checkbox-pill">
+              <input type="checkbox" id="includeAudioCheck" checked />
+              <span>共享系统音频 (关闭语音降噪，保留原声)</span>
+            </label>
+            <label class="checkbox-pill">
+              <input type="checkbox" id="requireApprovalCheck" />
+              <span>新成员加入需房主批准</span>
+            </label>
+          </div>
+
+          <div class="form-grid" id="signalingArchitectureGrid" style="margin-top: 10px;">
+            <label class="field">
+              <span>连接架构（推荐免穿透云信令）</span>
+              <select id="signalingModeSelect">
+                <option value="cloud">免穿透加密云信令 (国内直连 · 永不 429 / 不断线)</option>
+                <option value="local">本机服务模式 (同局域网直连 / 传统公网穿透)</option>
+              </select>
+            </label>
+            <label class="field hidden" id="cloudWebUrlGroup">
+              <span>永久免穿透网页地址 (默认内置官方网址，可改填自定义部署)</span>
+              <input type="url" id="cloudWebUrlInput" placeholder="https://huihuimao12-cpu.github.io/Sync-Cast/" />
+            </label>
+            <div class="field field-span" id="networkProbeRow" style="flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <button class="btn btn-secondary btn-sm" id="probeNetworkBtn" type="button">检测当前网络直连能力</button>
+              <span class="tiny-label" id="networkProbeResult" style="margin: 0;">点击一键检测公网 IPv6 直连与代理 TUN 状态</span>
+            </div>
+          </div>
+
+          <details class="advanced-box">
+            <summary>异地跨网络 / TURN 中继服务器配置 (可选 · 遇到严格NAT无法穿透时填写)</summary>
+            <div class="advanced-body">
+              <p class="muted">
+                普通家庭宽带一般可通过内置 STUN 直接 P2P；若双方处于校园网、公司内网或对称 NAT 导致无法连接，可填入 TURN 服务器，批准加入的异地好友会自动获得该中继配置。
+              </p>
+              <div class="form-grid">
+                <label class="field field-span">
+                  <span>TURN 服务器地址</span>
+                  <input type="text" id="turnUrlsInput" placeholder="例如：turn:global.relay.metered.ca:80 或 turns:...:443" />
+                </label>
+                <label class="field">
+                  <span>TURN 用户名</span>
+                  <input type="text" id="turnUserInput" placeholder="username" />
+                </label>
+                <label class="field">
+                  <span>TURN 密钥 / 密码</span>
+                  <input type="password" id="turnCredInput" placeholder="credential" />
+                </label>
+              </div>
+              <p class="muted" style="margin: 12px 0 8px;">
+                <strong>推荐（免费 1TB/月 · 彻底解决校园网/手机热点/代理穿透问题）</strong>：填入 Cloudflare Realtime TURN Key 后，每次创建房间会自动获取 24 小时临时 443 端口中继凭证。
+              </p>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Cloudflare TURN Key ID</span>
+                  <input type="text" id="cfTurnKeyIdInput" placeholder="在 Cloudflare Calls/Realtime → TURN 获取" />
+                </label>
+                <label class="field">
+                  <span>Cloudflare API Token</span>
+                  <input type="password" id="cfTurnApiTokenInput" placeholder="TURN API Token" />
+                </label>
+                <div class="field field-span" style="flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap;">
+                  <button class="btn btn-secondary btn-sm" id="testCfTurnBtn" type="button">测试并获取 Cloudflare TURN 凭证</button>
+                  <button class="btn btn-ghost btn-sm" id="clearCfTurnBtn" type="button">清空本地凭证</button>
+                  <span class="tiny-label" id="cfTurnStatusHint" style="margin: 0;">凭证仅存于本机浏览器，公用电脑请用完清空</span>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="cta-row">
+            <button class="btn btn-primary btn-lg i-cast" id="startShareBtn">
+              创建邀请房间并选择投屏画面
+            </button>
+          </div>
+        </div>
+
+        <div class="card info-side-card">
+          <div class="info-head">
+            <span class="info-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2 5.4 5.5 2-5.5 2L12 18l-2-5.6-5.5-2 5.5-2z" /></svg>
+            </span>
+            <h3>为什么能保持分辨率与帧率一致？</h3>
+          </div>
+          <ul class="feature-list">
+            <li>
+              <span class="feat-ico feat-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M3 9h18M3 15h18M9 3v18M15 3v18" /></svg></span>
+              <div><strong>物理像素采集</strong>：通过 Windows Per-Monitor DPI API 获取真实物理分辨率（如 2560×1440 而非缩放后的 1707×960），并强制 <code>resizeMode: 'none'</code>。</div>
+            </li>
+            <li>
+              <span class="feat-ico feat-2" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg></span>
+              <div><strong>原生刷新率匹配</strong>：自动读取显示器硬件 Hz（如 60/120/144/165Hz），注入 WebRTC <code>maxFramerate</code> 与 <code>scaleResolutionDownBy = 1.0</code>。</div>
+            </li>
+            <li>
+              <span class="feat-ico feat-3" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z" /></svg></span>
+              <div><strong>高带宽直通 SDP</strong>：解除 WebRTC 默认 2.5Mbps 限制，避免高分高帧画面启动模糊或被降分辨率。</div>
+            </li>
+            <li>
+              <span class="feat-ico feat-4" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18" /><path d="m7 14 4-4 3 3 5-6" /></svg></span>
+              <div><strong>实时一致性校验</strong>：发起端与观看端同步展示实时分辨率、真实渲染 FPS 与网络往返延迟。</div>
+            </li>
+          </ul>
+
+          <div class="info-flow" aria-hidden="true">
+            <div class="flow-step"><span class="flow-num">1</span><span>选择显示器</span></div>
+            <span class="flow-line"></span>
+            <div class="flow-step"><span class="flow-num">2</span><span>创建房间</span></div>
+            <span class="flow-line"></span>
+            <div class="flow-step"><span class="flow-num">3</span><span>发送邀请</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Host Room -->
+      <section class="studio-grid hidden" id="hostActiveSection">
+        <div class="studio-main">
+          <div class="card stage-card host-stage-card">
+            <div class="stage-toolbar">
+              <div class="telemetry-chips">
+                <span class="chip chip-primary" id="hostTargetBadge">基准: --</span>
+                <span class="chip chip-success" id="hostCaptureBadge">采集: --</span>
+                <span class="chip" id="hostViewerCountBadge">观众: 0</span>
+              </div>
+              <div class="stage-actions">
+                <button class="btn btn-ghost btn-sm i-activity" id="toggleMotionTestBtn">开启高帧测试条</button>
+                <button class="btn btn-ghost btn-sm i-pause" id="pauseStreamBtn">暂停画面</button>
+                <button class="btn btn-ghost btn-sm i-swap" id="switchSourceBtn">切换画面</button>
+                <button class="btn btn-danger btn-sm i-stop" id="stopShareBtn">结束投屏</button>
+              </div>
+            </div>
+
+            <!-- Optional GPU RAF motion strip to verify high FPS smoothness -->
+            <div class="motion-strip hidden" id="motionStrip">
+              <div class="motion-strip-label">
+                高帧率同步测试条 (<span id="motionStripHz">-- Hz</span> · 拖动或观察流畅度)
+              </div>
+              <div class="motion-track">
+                <div class="motion-puck" id="motionPuck"></div>
+              </div>
+            </div>
+
+            <div class="preview-wrapper">
+              <video id="hostPreviewVideo" autoplay muted playsinline></video>
+              <span class="preview-tag" aria-hidden="true"><i class="rec-dot"></i>本地采集预览</span>
+              <div class="paused-overlay hidden" id="hostPausedOverlay">画面已暂停共享</div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="studio-sidebar">
+          <!-- Invite Card -->
+          <div class="card invite-card">
+            <div class="card-header">
+              <h3 class="card-title">
+                <svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg>
+                邀请他人观看
+              </h3>
+              <span class="badge badge-live">投屏中</span>
+            </div>
+
+            <div class="room-code-box">
+              <div>
+                <div class="tiny-label">房间口令</div>
+                <div class="room-code" id="hostRoomCode">------</div>
+              </div>
+              <button class="btn btn-secondary btn-sm i-copy" id="copyCodeBtn">复制口令</button>
+            </div>
+
+            <div class="field-compact">
+              <label class="tiny-label" for="inviteBaseSelect">连接地址源</label>
+              <select id="inviteBaseSelect"></select>
+            </div>
+
+            <div class="tunnel-box" id="tunnelControlBox">
+              <div class="tunnel-head">
+                <span class="tiny-label tunnel-title">
+                  <svg class="h-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></svg>
+                  异地公网一键穿透
+                </span>
+                <span class="tunnel-status" id="tunnelStatusText">未开启</span>
+              </div>
+              <div class="tunnel-controls">
+                <select id="tunnelProviderSelect">
+                  <option value="auto">智能自动选路 (推荐 · 失败自动换线路)</option>
+                  <option value="pinggy">SSH 443端口隧道 (pinggy.io · 免安装)</option>
+                  <option value="cloudflared">Cloudflare Tunnel (trycloudflare)</option>
+                  <option value="cpolar">国内免梯子隧道 (cpolar · 需免费 Token)</option>
+                  <option value="localhost.run">SSH 零安装隧道 (localhost.run)</option>
+                  <option value="serveo">SSH 零安装隧道 (serveo.net)</option>
+                </select>
+                <div class="field-compact hidden" id="cpolarTokenRow" style="margin: 4px 0;">
+                  <input type="password" id="cpolarTokenInput" placeholder="粘贴 cpolar 免费 Authtoken (已配置过可留空)" />
+                </div>
+                <button class="btn btn-secondary btn-sm" id="startTunnelBtn">开启公网穿透</button>
+                <button class="btn btn-danger btn-sm hidden" id="stopTunnelBtn">关闭穿透</button>
+              </div>
+              <div class="tunnel-detail" id="tunnelDetailHint"></div>
+            </div>
+
+            <div class="field-compact hidden" id="customBaseUrlGroup">
+              <label class="tiny-label" for="customBaseUrlInput">自定义公网 / 穿透地址 (如 Cloudflare Tunnel / FRP)</label>
+              <input type="url" id="customBaseUrlInput" placeholder="https://example.trycloudflare.com" />
+            </div>
+
+            <div class="invite-link-row">
+              <input type="text" id="inviteLinkInput" readonly />
+              <button class="btn btn-primary btn-sm i-link" id="copyLinkBtn">复制链接</button>
+            </div>
+
+            <div class="qr-box">
+              <div id="inviteQrContainer" class="qr-svg-wrap"></div>
+              <div class="qr-hint">
+                <strong>扫码加入</strong>
+                同局域网设备可直接扫码或打开链接加入
+              </div>
+            </div>
+
+            <div class="toggle-row compact">
+              <label class="checkbox-pill">
+                <input type="checkbox" id="lockRoomToggle" />
+                <span>锁定房间</span>
+              </label>
+              <label class="checkbox-pill">
+                <input type="checkbox" id="approvalRoomToggle" />
+                <span>加入需审批</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Viewers & Pending Queue -->
+          <div class="card roster-card">
+            <div class="card-header">
+              <h3 class="card-title">
+                <svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" /></svg>
+                观众连接状态
+              </h3>
+            </div>
+            <div id="pendingList" class="pending-list"></div>
+            <div id="viewerList" class="viewer-list">
+              <div class="empty-tip">暂无观众加入，复制上方链接邀请好友</div>
+            </div>
+          </div>
+
+          <!-- Voice Chat (Host) -->
+          <div class="card voice-card">
+            <div class="card-header">
+              <h3 class="card-title">
+                <svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 0 1-14 0v-1" /><path d="M12 18v4" /></svg>
+                房间语音连麦
+              </h3>
+              <button class="btn btn-primary btn-sm i-mic" id="hostMicToggleBtn">开启麦克风</button>
+            </div>
+            <div class="mic-meter-track">
+              <div class="mic-meter-fill" id="hostMicLevelBar"></div>
+            </div>
+            <p class="error-text hidden" id="hostMicErrorText"></p>
+            <div class="voice-sliders">
+              <div class="slider-compact">
+                <div class="slider-head">
+                  <span>我的麦克风音量</span>
+                  <strong id="hostMyMicVolLabel">100%</strong>
+                </div>
+                <input type="range" id="hostMyMicVolSlider" min="0" max="200" step="5" value="100" />
+              </div>
+              <div class="slider-compact">
+                <div class="slider-head">
+                  <span>对方语音音量 (自动均衡)</span>
+                  <strong id="hostRemoteVoiceVolLabel">85%</strong>
+                </div>
+                <input type="range" id="hostRemoteVoiceVolSlider" min="0" max="150" step="5" value="85" />
+              </div>
+              <div class="field-compact echo-field">
+                <div class="slider-head">
+                  <span id="hostEchoStatusText">防回音隔离: 待共享</span>
+                </div>
+                <select id="hostEchoModeSelect">
+                  <option value="strong">强力去回音 (对方说话时自动抑制回传)</option>
+                  <option value="balanced">柔和防回音 (-22dB 压低回传)</option>
+                  <option value="off">原声直通 (关闭防回音)</option>
+                </select>
+              </div>
+            </div>
+            <div id="hostVoicePeerList" class="voice-peer-list">
+              <div class="empty-tip">等待成员连接语音...</div>
+            </div>
+          </div>
+
+          <!-- Chat -->
+          <div class="card chat-card">
+            <div class="card-header">
+              <h3 class="card-title">
+                <svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+                房间消息
+              </h3>
+            </div>
+            <div class="chat-messages" id="hostChatMessages"></div>
+            <form class="chat-form" id="hostChatForm">
+              <input type="text" id="hostChatInput" placeholder="发送消息给观众..." maxlength="300" />
+              <button class="btn btn-secondary btn-sm i-send" type="submit">发送</button>
+            </form>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- VIEWER VIEW -->
+    <main class="view-container hidden" id="viewerView">
+      <!-- Join Form -->
+      <section class="join-shell" id="viewerJoinSection">
+        <div class="card join-card">
+          <div class="join-hero">
+            <div class="join-emblem" aria-hidden="true">
+              <!-- 极简猫耳放映框 + 樱粉/暖金双星点睛 -->
+              <svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.8 21.5 15.2 11.8l8.4 5.4h8.8l8.4-5.4 2.4 9.7a5.8 5.8 0 0 1 1.8 4.2v9.8a6.6 6.6 0 0 1-6.6 6.6H17.6a6.6 6.6 0 0 1-6.6-6.6v-9.8a5.8 5.8 0 0 1 1.8-4.2z" />
+                <path d="M24.6 25.4v9.2l8-4.6z" fill="currentColor" stroke="none" />
+                <path d="M13.5 9.6l.85 2.1 2.1.85-2.1.85-.85 2.1-.85-2.1-2.1-.85 2.1-.85z" fill="#FFB3CE" stroke="none" />
+                <path d="M43.2 8.2l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="#FFE394" stroke="none" />
+              </svg>
+            </div>
+            <span class="eyebrow">SYNCCAST · 好友邀请</span>
+            <h2>加入投屏房间</h2>
+            <p class="muted">输入发起者分享的 6 位房间口令即可实时同步观看原画分辨率与高帧率画面。</p>
+          </div>
+
+          <form id="joinRoomForm" class="join-form">
+            <label class="field">
+              <span>房间口令</span>
+              <input
+                type="text"
+                id="joinRoomCodeInput"
+                class="code-input"
+                placeholder="例如：7K9M2X"
+                maxlength="10"
+                required
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </label>
+            <div class="join-row">
+              <label class="field">
+                <span>你的昵称</span>
+                <input type="text" id="joinNameInput" placeholder="例如：同事A" maxlength="24" />
+              </label>
+              <label class="field">
+                <span>房间密码 (如有)</span>
+                <input type="password" id="joinPasswordInput" placeholder="无密码可留空" maxlength="32" />
+              </label>
+            </div>
+
+            <div class="error-text hidden" id="joinErrorText"></div>
+
+            <button class="btn btn-primary btn-lg i-play" type="submit" id="joinRoomBtn">加入投屏</button>
+          </form>
+
+          <div class="join-features" aria-hidden="true">
+            <span class="jf-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5" /><path d="M8 21h8M12 17v4" /></svg>原生分辨率</span>
+            <span class="jf-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z" /></svg>高帧率同步</span>
+            <span class="jf-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 0 1-14 0v-1" /><path d="M12 18v4" /></svg>实时语音连麦</span>
+          </div>
+        </div>
+        <p class="join-footnote">通过邀请链接打开时，房间口令会自动填入</p>
+      </section>
+
+      <!-- Waiting Approval -->
+      <section class="join-shell hidden" id="viewerPendingSection">
+        <div class="card join-card center-card pending-card">
+          <div class="pending-visual" aria-hidden="true">
+            <span class="pulse-ring"></span>
+            <span class="pulse-ring ring-2"></span>
+            <div class="spinner"></div>
+            <div class="pending-core">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 4.9 4.9 1.9-4.9 1.9-1.9 4.9-1.9-4.9-4.9-1.9 4.9-1.9z" /></svg>
+            </div>
+          </div>
+          <h3>正在等待发起者批准...</h3>
+          <p class="muted" id="pendingRoomDesc">已向房间发送加入请求</p>
+          <ol class="pending-steps" aria-hidden="true">
+            <li class="done"><span class="ps-dot"></span>发送请求</li>
+            <li class="current"><span class="ps-dot"></span>房主审批</li>
+            <li><span class="ps-dot"></span>进入观看</li>
+          </ol>
+          <button class="btn btn-ghost i-x" id="cancelPendingBtn">取消等待</button>
+        </div>
+      </section>
+
+      <!-- Active Viewer Stage -->
+      <section class="viewer-studio hidden" id="viewerActiveSection">
+        <div class="viewer-main">
+          <div class="card stage-card viewer-stage-card" id="viewerStageCard">
+            <div class="stage-toolbar">
+              <div class="telemetry-chips">
+                <span class="chip chip-primary" id="viewerTargetChip">发起端基准: --</span>
+                <span class="chip" id="viewerResChip">接收分辨率: --</span>
+                <span class="chip" id="viewerFpsChip">实时帧率: --</span>
+                <span class="chip" id="viewerNetChip">延迟: --</span>
+                <span class="chip" id="viewerIceChip">P2P: 连接中</span>
+              </div>
+
+              <div class="stage-actions">
+                <button class="btn btn-ghost btn-sm i-aspect" id="viewModeToggleBtn" title="切换适应屏幕与1:1原画尺寸">
+                  当前: 适应屏幕
+                </button>
+                <button class="btn btn-ghost btn-sm i-reconnect" id="reconnectIceBtn" title="重新协商P2P/中继连接">重新连接</button>
+                <button class="btn btn-ghost btn-sm i-camera" id="snapshotBtn" title="保存当前原画截图">原画截图</button>
+                <button class="btn btn-ghost btn-sm i-max" id="fullscreenBtn" title="全屏 (F)">全屏</button>
+                <button class="btn btn-danger btn-sm i-exit" id="leaveRoomBtn" title="退出房间">退出房间</button>
+              </div>
+            </div>
+
+            <div class="viewer-video-container fit-mode" id="viewerVideoContainer">
+              <video id="viewerRemoteVideo" autoplay playsinline></video>
+              <canvas id="viewerFallbackCanvas" class="hidden"></canvas>
+              <button class="video-fs-corner-btn i-max" id="videoCornerFsBtn" type="button" title="双击画面或按 F 切换全屏">
+                全屏
+              </button>
+              <div class="paused-overlay hidden" id="viewerPausedOverlay">发起者已暂停画面或正在准备共享...</div>
+            </div>
+
+            <div class="audio-bar">
+              <span class="muted" id="viewerHostInfo">正在观看投屏</span>
+              <div class="audio-controls">
+                <button class="btn btn-primary btn-sm fs-only-btn i-mic" id="fsMicToggleBtn" type="button">开启麦克风</button>
+                <button class="btn btn-secondary btn-sm hidden i-vol" id="unmutePromptBtn">点击开启投屏声音</button>
+                <label class="checkbox-pill compact-check" title="有人连麦说话时柔和降低共享画面声音，不遮盖人声">
+                  <input type="checkbox" id="smartDuckingCheck" checked />
+                  <span>说话压低共享音</span>
+                </label>
+                <label class="volume-wrap">
+                  <span>共享音量</span>
+                  <input type="range" id="viewerVolumeSlider" min="0" max="100" value="65" />
+                  <strong id="viewerSysVolLabel">65%</strong>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="viewer-sidebar">
+          <div class="card stats-card">
+            <div class="card-header">
+              <h3 class="card-title">
+                <svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
+                同步一致性监控
+              </h3>
+              <span class="live-tag" aria-hidden="true">实时</span>
+            </div>
+            <div class="stats-grid" id="viewerStatsDetail">
+              <div class="stat-item">
+                <span class="tiny-label">分辨率一致性</span>
+                <strong id="statResMatch">--</strong>
+              </div>
+              <div class="stat-item">
+                <span class="tiny-label">帧率同步</span>
+                <strong id="statFpsMatch">--</strong>
+              </div>
+              <div class="stat-item">
+                <span class="tiny-label">接收码率</span>
+                <strong id="statBitrate">--</strong>
+              </div>
+              <div class="stat-item">
+                <span class="tiny-label">解码器 / 丢帧</span>
+                <strong id="statDecoder">--</strong>
+              </div>
+              <div class="stat-item">
+                <span class="tiny-label">跨网传输通道</span>
+                <strong id="statIcePath">--</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Voice Chat (Viewer) -->
+          <div class="card voice-card">
+            <div class="card-header">
+              <h3 class="card-title">
+                <svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 0 1-14 0v-1" /><path d="M12 18v4" /></svg>
+                房间语音连麦
+              </h3>
+              <button class="btn btn-primary btn-sm i-mic" id="viewerMicToggleBtn">开启麦克风</button>
+            </div>
+            <div class="mic-meter-track">
+              <div class="mic-meter-fill" id="viewerMicLevelBar"></div>
+            </div>
+            <p class="error-text hidden" id="viewerMicErrorText"></p>
+            <div class="voice-sliders">
+              <div class="slider-compact">
+                <div class="slider-head">
+                  <span>我的麦克风音量</span>
+                  <strong id="viewerMyMicVolLabel">100%</strong>
+                </div>
+                <input type="range" id="viewerMyMicVolSlider" min="0" max="200" step="5" value="100" />
+              </div>
+              <div class="slider-compact">
+                <div class="slider-head">
+                  <span>对方语音音量 (自动均衡)</span>
+                  <strong id="viewerRemoteVoiceVolLabel">85%</strong>
+                </div>
+                <input type="range" id="viewerRemoteVoiceVolSlider" min="0" max="150" step="5" value="85" />
+              </div>
+            </div>
+            <div id="viewerVoicePeerList" class="voice-peer-list">
+              <div class="empty-tip">正在同步房间语音频道...</div>
+            </div>
+          </div>
+
+          <div class="card chat-card">
+            <div class="card-header">
+              <h3 class="card-title">
+                <svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+                房间消息
+              </h3>
+              <span class="tiny-label online-label" id="viewerCountLabel">1 人在线</span>
+            </div>
+            <div class="chat-messages" id="viewerChatMessages"></div>
+            <form class="chat-form" id="viewerChatForm">
+              <input type="text" id="viewerChatInput" placeholder="发送消息..." maxlength="300" />
+              <button class="btn btn-secondary btn-sm i-send" type="submit">发送</button>
+            </form>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

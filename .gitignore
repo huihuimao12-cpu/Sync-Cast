@@ -1,0 +1,22 @@
+# Dependencies & caches
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime generated TLS certs, local credentials & downloaded tunnel binaries
+.certs/
+.synccast-local.json
+bin/
+
+# Local UI history backups & internal handoff notes
+public_backup/
+public_backup_v2/
+UI_HANDOFF.md
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

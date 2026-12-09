@@ -1,0 +1,22 @@
+{
+  "name": "synccast",
+  "version": "1.0.0",
+  "description": "Zero-dependency LAN/WAN screen-sharing app with invite rooms and native resolution & frame-rate fidelity",
+  "type": "module",
+  "main": "server.mjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "launch": "node launch.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "screen-sharing",
+    "webrtc",
+    "high-fps",
+    "native-resolution"
+  ],
+  "license": "MIT"
+}
